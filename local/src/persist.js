@@ -13,6 +13,7 @@ const PRUNE_DAYS = 45;
 
 let flushTimer = 0;
 let lastErrorNotified = 0;
+let wiped = false; // 已清空本地数据：重载前不再落盘
 
 // ---------- gzip / base64 ----------
 
@@ -103,6 +104,7 @@ export async function flushNow(dbSync) {
     console.error('[local-persist] serialize failed', e);
     return false;
   }
+  if (wiped) return false; // gzip 是异步的：清空前已在途的写盘也要拦下
   try {
     localStorage.setItem(KEY, text);
     return true;
@@ -119,8 +121,17 @@ export async function flushNow(dbSync) {
   }
 }
 
+// 清空本地存档并停止后续写盘。随后的 location.reload() 会触发 pagehide / beforeunload
+// 的兜底 flushNow，不拦住就会把内存里的旧库重新写回 localStorage，清空时灵时不灵
+export function wipeSaved() {
+  wiped = true;
+  if (flushTimer) { clearTimeout(flushTimer); flushTimer = 0; }
+  localStorage.removeItem(KEY);
+  localStorage.removeItem(KEY_BAD);
+}
+
 export function scheduleSave(dbSync, delayMs = 1000) {
-  if (flushTimer) return;
+  if (wiped || flushTimer) return;
   flushTimer = setTimeout(async () => {
     flushTimer = 0;
     await flushNow(dbSync);
