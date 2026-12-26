@@ -132,3 +132,10 @@
   padding: 8px 22px;
   cursor: pointer;
 }
+
+/* 窄屏：底部导航几乎占满整行，「存档」按钮移到导航上方，避免盖住第一个标签（装备） */
+@media (max-width: 640px) {
+  #lxLocalBtn { bottom: 70px; }
+  #lxLocalPanel { bottom: 106px; max-height: calc(100vh - 116px); overflow-y: auto; }
+  main { padding-bottom: 116px; }
+}
