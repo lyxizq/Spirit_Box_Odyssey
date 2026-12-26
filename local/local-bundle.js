@@ -7857,6 +7857,7 @@ CREATE TABLE IF NOT EXISTS shop_state (
   var PRUNE_DAYS = 45;
   var flushTimer = 0;
   var lastErrorNotified = 0;
+  var wiped = false;
   function hasGzipApi() {
     return typeof CompressionStream !== "undefined" && typeof DecompressionStream !== "undefined";
   }
@@ -7941,6 +7942,7 @@ CREATE TABLE IF NOT EXISTS shop_state (
       console.error("[local-persist] serialize failed", e);
       return false;
     }
+    if (wiped) return false;
     try {
       localStorage.setItem(KEY, text);
       return true;
@@ -7956,8 +7958,17 @@ CREATE TABLE IF NOT EXISTS shop_state (
       return false;
     }
   }
+  function wipeSaved() {
+    wiped = true;
+    if (flushTimer) {
+      clearTimeout(flushTimer);
+      flushTimer = 0;
+    }
+    localStorage.removeItem(KEY);
+    localStorage.removeItem(KEY_BAD);
+  }
   function scheduleSave(dbSync, delayMs = 1e3) {
-    if (flushTimer) return;
+    if (wiped || flushTimer) return;
     flushTimer = setTimeout(async () => {
       flushTimer = 0;
       await flushNow(dbSync);
@@ -8132,8 +8143,7 @@ CREATE TABLE IF NOT EXISTS shop_state (
     $("lxWipe").addEventListener("click", async () => {
       if (!window.confirm("清空本地数据？当前浏览器里的全部本地版进度（含云端格式无关的服务端账本）将删除且不可恢复。\n建议先导出备份。")) return;
       try {
-        localStorage.removeItem("lx_local_db_v1");
-        localStorage.removeItem("lx_local_db_v1.corrupt");
+        wipeSaved();
       } catch (e) {
       }
       location.reload();
