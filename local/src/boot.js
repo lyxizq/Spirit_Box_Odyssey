@@ -45,14 +45,17 @@ async function boot() {
     return out;
   };
 
-  installShims({ ready, handle });
+  // 同步兜底失败（如配额不足）时退回压缩写盘，尽力而为
+  const flushOnLeave = () => { if (!persist.flushSync(server.db)) persist.flushNow(server.db); };
+
+  installShims({ ready, handle, flushOnLeave });
   readyResolve();
 
   // —— 落盘生命周期钩子 ——
-  window.addEventListener('pagehide', () => { persist.flushNow(server.db); });
-  window.addEventListener('beforeunload', () => { persist.flushNow(server.db); });
+  window.addEventListener('pagehide', flushOnLeave);
+  window.addEventListener('beforeunload', flushOnLeave);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) persist.flushNow(server.db);
+    if (document.hidden) flushOnLeave();
   });
 
   // —— 多标签页守卫 ——

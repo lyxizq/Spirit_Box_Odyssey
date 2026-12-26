@@ -1,7 +1,7 @@
 // 本地版独立 UI：存档导出/导入悬浮面板 + 登出导航软化。
 // 不触碰 game.js 的任何 DOM/逻辑，全部自持（挂 body 尾部，样式在 local.css）。
 
-import { b64encode, b64decode, flushNow, wipeSaved } from './persist.js';
+import { b64encode, b64decode, flushNow, flushSync, stopSaving, wipeSaved } from './persist.js';
 
 const BACKUP_TYPE = 'lx-local-backup';
 
@@ -126,7 +126,8 @@ export function installUI({ server, version }) {
         status.textContent = '导入被拒绝：' + e.message;
         return;
       }
-      await flushNow(db);
+      if (!flushSync(db)) await flushNow(db);
+      stopSaving(); // 重载会触发关页存档，别让旧进度盖掉刚导入的备份
       location.reload();
     };
   }
