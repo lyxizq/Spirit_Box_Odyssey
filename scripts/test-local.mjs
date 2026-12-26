@@ -6,7 +6,7 @@
 // 覆盖：存档推拉/账本拒收/体力/征战/试炼/离线/灵宠/坊市/修炼/天下（排行天梯PVP妖王仙盟悬赏回忆访客）/
 // 领奖授权/显示名/兑换码/重置/整库导入导出。防作弊面（增速包络、单调回滚、伤害钳制）一并验证。
 import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
@@ -147,7 +147,7 @@ async function makeVirtualServer(initialBytes) {
   const wasm = readFileSync(join(root, 'local', 'vendor', 'sql-wasm.wasm'));
   const SQL = await initSqlJs({ wasmBinary: new Uint8Array(wasm) });
   globalThis.__LX_SQL = SQL;
-  const mod = await import(join(root, 'local', '.build', 'server.mjs'));
+  const mod = await import(pathToFileURL(join(root, 'local', '.build', 'server.mjs')).href);
   return mod.createLocalServer({ version: 'e2e', initialBytes: initialBytes || null });
 }
 
