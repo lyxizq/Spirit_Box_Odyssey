@@ -7808,7 +7808,7 @@ CREATE TABLE IF NOT EXISTS shop_state (
   }
 
   // local/src/shim.js
-  function installShims({ ready, handle }) {
+  function installShims({ ready, handle, flushOnLeave }) {
     const realFetch = typeof fetch === "function" ? fetch.bind(window) : null;
     window.fetch = async function(input, init) {
       const url = typeof input === "string" ? input : input && input.url || "";
@@ -7824,10 +7824,25 @@ CREATE TABLE IF NOT EXISTS shop_state (
         headers
       });
     };
+    const blobText = /* @__PURE__ */ new WeakMap();
+    const RealBlob = window.Blob;
+    window.Blob = class Blob extends RealBlob {
+      constructor(parts, options) {
+        super(parts, options);
+        if (parts && parts.length === 1 && typeof parts[0] === "string") blobText.set(this, parts[0]);
+      }
+    };
     if (navigator.sendBeacon) {
       const realBeacon = navigator.sendBeacon.bind(navigator);
       navigator.sendBeacon = function(url, data) {
         if (typeof url === "string" && url.startsWith("/api/")) {
+          const known = typeof data === "string" ? data : blobText.get(data);
+          if (known != null) {
+            handle("POST", url, known).catch(() => {
+            });
+            flushOnLeave();
+            return true;
+          }
           Promise.resolve().then(async () => {
             const text = data && typeof data.text === "function" ? await data.text() : typeof data === "string" ? data : null;
             await ready;
@@ -7857,6 +7872,8 @@ CREATE TABLE IF NOT EXISTS shop_state (
   var PRUNE_DAYS = 45;
   var flushTimer = 0;
   var lastErrorNotified = 0;
+  var wiped = false;
+  var syncSeq = 0;
   function hasGzipApi() {
     return typeof CompressionStream !== "undefined" && typeof DecompressionStream !== "undefined";
   }
@@ -7929,7 +7946,23 @@ CREATE TABLE IF NOT EXISTS shop_state (
     } catch (e) {
     }
   }
+  function flushSync(dbSync) {
+    if (wiped) return false;
+    if (flushTimer) {
+      clearTimeout(flushTimer);
+      flushTimer = 0;
+    }
+    try {
+      localStorage.setItem(KEY, "raw1:" + b64encode(dbSync.exportBytes()));
+      syncSeq++;
+      return true;
+    } catch (e) {
+      console.error("[local-persist] flushSync failed", e);
+      return false;
+    }
+  }
   async function flushNow(dbSync) {
+    const seq = syncSeq;
     if (flushTimer) {
       clearTimeout(flushTimer);
       flushTimer = 0;
@@ -7941,6 +7974,8 @@ CREATE TABLE IF NOT EXISTS shop_state (
       console.error("[local-persist] serialize failed", e);
       return false;
     }
+    if (seq !== syncSeq) return true;
+    if (wiped) return false;
     try {
       localStorage.setItem(KEY, text);
       return true;
@@ -7956,8 +7991,24 @@ CREATE TABLE IF NOT EXISTS shop_state (
       return false;
     }
   }
+  function wipeSaved() {
+    wiped = true;
+    if (flushTimer) {
+      clearTimeout(flushTimer);
+      flushTimer = 0;
+    }
+    localStorage.removeItem(KEY);
+    localStorage.removeItem(KEY_BAD);
+  }
+  function stopSaving() {
+    wiped = true;
+    if (flushTimer) {
+      clearTimeout(flushTimer);
+      flushTimer = 0;
+    }
+  }
   function scheduleSave(dbSync, delayMs = 1e3) {
-    if (flushTimer) return;
+    if (wiped || flushTimer) return;
     flushTimer = setTimeout(async () => {
       flushTimer = 0;
       await flushNow(dbSync);
@@ -8125,15 +8176,15 @@ CREATE TABLE IF NOT EXISTS shop_state (
           status.textContent = "导入被拒绝：" + e.message;
           return;
         }
-        await flushNow(db);
+        if (!flushSync(db)) await flushNow(db);
+        stopSaving();
         location.reload();
       };
     }
     $("lxWipe").addEventListener("click", async () => {
       if (!window.confirm("清空本地数据？当前浏览器里的全部本地版进度（含云端格式无关的服务端账本）将删除且不可恢复。\n建议先导出备份。")) return;
       try {
-        localStorage.removeItem("lx_local_db_v1");
-        localStorage.removeItem("lx_local_db_v1.corrupt");
+        wipeSaved();
       } catch (e) {
       }
       location.reload();
@@ -8199,16 +8250,15 @@ CREATE TABLE IF NOT EXISTS shop_state (
       scheduleSave(server.db);
       return out;
     };
-    installShims({ ready, handle });
+    const flushOnLeave = () => {
+      if (!flushSync(server.db)) flushNow(server.db);
+    };
+    installShims({ ready, handle, flushOnLeave });
     readyResolve();
-    window.addEventListener("pagehide", () => {
-      flushNow(server.db);
-    });
-    window.addEventListener("beforeunload", () => {
-      flushNow(server.db);
-    });
+    window.addEventListener("pagehide", flushOnLeave);
+    window.addEventListener("beforeunload", flushOnLeave);
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) flushNow(server.db);
+      if (document.hidden) flushOnLeave();
     });
     tabGuard(() => {
       showBanner("检测到另一个本地版标签页：两端会互相覆盖存档，请只保留一个标签页游玩。");

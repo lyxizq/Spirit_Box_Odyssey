@@ -6,7 +6,7 @@
 //                                恒走 HTTP 轮询回退（时间/体力/悬赏均有 HTTP 路径）
 // 非 /api 路径一律透传原生 fetch（本游戏无其他网络调用，仅作保险）。
 
-export function installShims({ ready, handle }) {
+export function installShims({ ready, handle, flushOnLeave }) {
   const realFetch = typeof fetch === 'function' ? fetch.bind(window) : null;
 
   window.fetch = async function (input, init) {
@@ -24,11 +24,28 @@ export function installShims({ ready, handle }) {
     });
   };
 
-  // 关页兜底：sendBeacon 的 Blob 异步读取后走同管线，并立即强推落盘（页可能随即关闭）
+  // 关页兜底：Blob 只能异步读取，而页面卸载不会等，所以构造时记下原文，
+  // sendBeacon 时同步走同管线并立即落盘（game.js 保持不变）
+  const blobText = new WeakMap();
+  const RealBlob = window.Blob;
+  window.Blob = class Blob extends RealBlob {
+    constructor(parts, options) {
+      super(parts, options);
+      if (parts && parts.length === 1 && typeof parts[0] === 'string') blobText.set(this, parts[0]);
+    }
+  };
+
   if (navigator.sendBeacon) {
     const realBeacon = navigator.sendBeacon.bind(navigator);
     navigator.sendBeacon = function (url, data) {
       if (typeof url === 'string' && url.startsWith('/api/')) {
+        const known = typeof data === 'string' ? data : blobText.get(data);
+        if (known != null) {
+          // 服务端各模块是同步的：handle() 返回 Promise 之前存档已入内存库
+          handle('POST', url, known).catch(() => {});
+          flushOnLeave();
+          return true;
+        }
         Promise.resolve()
           .then(async () => {
             const text = data && typeof data.text === 'function' ? await data.text()
