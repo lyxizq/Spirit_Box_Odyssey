@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import vm from 'node:vm';
 import {
-  playerCombatStats, enemyFor, contentReq, recommendedPower,
+  playerCombatStats, enemyFor, contentReq, recommendedPower, expectedOf,
 } from '../server/battle.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -23,7 +23,7 @@ const mkEl = () => ({
   style: { setProperty() {} }, dataset: {},
   appendChild() {}, remove() {}, setAttribute() {}, getAttribute() { return null; },
   querySelectorAll() { return []; }, querySelector() { return null; },
-  offsetWidth: 0, focus() {},
+  getClientRects() { return [{}]; }, offsetWidth: 0, focus() {},
 });
 const sandbox = {
   console, Math, Date, JSON, Promise, Error, TypeError, RangeError,
@@ -197,6 +197,22 @@ for (const [m, l] of [['tower', 77], ['stage', 43], ['wild', 96], ['endless', 12
   close(LX.recommended(m, l), recommendedPower(m, l, data), `recommended(${m},${l})`);
 }
 console.log('recommendedPower 抽样  ✓');
+
+// —— 3) 固定空箱，比较实际入账与离线期望的淬炼倍率（不是单次掉落值）——
+sandbox.Math = Object.create(Math);
+sandbox.Math.random = () => 0.99;
+const offlineBase = expectedOf({ ...data, expLv: 0 }, env).exp;
+let onlineBase;
+for (const lv of [0, 10, 60]) {
+  st.expLv = lv;
+  const before = st.exp;
+  LX.open(10);
+  const gain = st.exp - before;
+  if (lv === 0) onlineBase = gain;
+  const offline = expectedOf({ ...data, expLv: lv }, env).exp;
+  close(offline / offlineBase, 1 + 0.05 * lv, `expLv=${lv} offline`);
+  close(gain / onlineBase, offline / offlineBase, `expLv=${lv} openBox`);
+}
 
 console.log(fails === 0
   ? '\nPARITY OK — 两端面板/敌人/难度公式零漂移'

@@ -4220,6 +4220,9 @@
       expMult() * (seclActive() ? 0.5 : 1) / interval();
   }
 
+  // 淬炼「修为收益」乘区：每级开箱修为 +5%（openBox 实际入账与 expected() 期望共用）
+  const expLvMult = () => 1 + 0.05 * state.expLv;
+
   function expected() {
     const w = weights();
     let total = 0;
@@ -4231,7 +4234,7 @@
     // 修为期望按开箱掉装备概率折算：未掉落只有基础 1 份；淬炼「修为收益」每级 ×+5%
     // （server/battle.js expectedOf 同源，离线结算同口径）
     return { stone: baseGain(),
-      exp: ((1 - EQUIP_CHANCE_MEAN) + EQUIP_CHANCE_MEAN * exp / total) * (1 + 0.05 * state.expLv) };
+      exp: ((1 - EQUIP_CHANCE_MEAN) + EQUIP_CHANCE_MEAN * exp / total) * expLvMult() };
   }
 
   const upgradeCost = (key) => Math.floor(UPGRADES[key].base * Math.pow(UPGRADES[key].growth, state[key + 'Lv']));
@@ -5591,7 +5594,7 @@
     gain = addStones(gain); // 统一走 addStones：灵石周/时辰/天象/核心增益对主收益路径生效
     // 闭关入定期间开箱修为减半（2026-11-04 闭关打坐取舍面；服务端不模拟开箱，纯客户端口径）
     state.exp += (drop ? 1 + RARITIES[ri].exp : 1) * (1 + 0.8 * state.realm) * (1 + 0.5 * state.ascensions) *
-      expMult() * (seclActive() ? 0.5 : 1);
+      expMult() * (seclActive() ? 0.5 : 1) * expLvMult();
     if (drop) {
       state.counts[ri]++;
       if (ri > state.best) state.best = ri;
