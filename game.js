@@ -17385,7 +17385,7 @@
 
   function renderNow() {
     $('realmName').textContent = REALMS[state.realm];
-    $('stones').textContent = fmt(state.stones);
+    paintStones();
     $('opens').textContent = fmt(state.opens);
     $('intervalText').textContent = interval().toFixed(2);
 
@@ -20508,11 +20508,18 @@
   // 顶部物资条（战力 / 灵石 / 飞升，realm-badge 同款样式）：全字段值不变不写 DOM
   // （2026-11-05 性能——本函数挂在 50ms loop 上，比渲染节流快一倍，裸写全是无效脏标记）
   const resSig = { power: '', stones: '', dust: '', souls: '', tickets: '', reroll: '', asc: null };
+  function paintStones() {
+    const stones = fmt(state.stones);
+    if (resSig.stones === stones) return;
+    resSig.stones = stones;
+    $('resStones').textContent = stones;
+    $('stones').textContent = stones;
+  }
+
   function paintResources() {
     const power = fmt(realPower());
     if (resSig.power !== power) { resSig.power = power; $('resPower').textContent = power; }
-    const stones = fmt(state.stones);
-    if (resSig.stones !== stones) { resSig.stones = stones; $('resStones').textContent = stones; }
+    paintStones();
     // 顶栏资源行：碎屑 / 器魂 / 招募券 / 洗练券
     const dust = fmt(state.dust);
     if (resSig.dust !== dust) { resSig.dust = dust; $('resDust').textContent = dust; }
